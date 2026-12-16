@@ -17,10 +17,12 @@ themeLabel.textContent = 'Dark';
 }
 }
 
-themeToggle.addEventListener('click', () => { 
-const cur = html.getAttribute('data-theme'); 
-setTheme(cur === 'dark' ? 'light' : 'dark');
-});
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => { 
+    const cur = html.getAttribute('data-theme'); 
+    setTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+}
 
 const saved = localStorage.getItem('blade-theme') || 'dark';
 setTheme(saved);
@@ -35,21 +37,24 @@ const SHEET_URL = "https://opensheet.elk.sh/1jXKz_qHcsQQzFAolH8s18QhYP18JfQme2Fs
 let scheduleData = [];
 
 async function loadScheduleFromSheet() { 
-try { 
-const res = await fetch(SHEET_URL); 
-const text = await res.text(); 
+  try { 
+    const res = await fetch(SHEET_URL); 
+    if (!res.ok) throw new Error(`Sheet request failed: ${res.status}`);
 
-console.log("RAW:", text); 
+    scheduleData = await res.json();
+    scheduleData = scheduleData.map(item => ({
+      master: String(item.master || '').trim(),
+      date: String(item.date || '').trim(),
+      time: String(item.time || '').trim(),
+      status: String(item.status || '').trim().toLowerCase()
+    }));
 
-scheduleData = JSON.parse(text); 
-
-console.log("Parsed:", scheduleData); 
-
-renderSchedule('Gojo Satoru', document.querySelector('#scheduleTabs .nav-link')); 
-
-} catch (err) { 
-console.error("Loading error:", err); 
-}
+    renderSchedule('Gojo Satoru', document.querySelector('#scheduleTabs .nav-link')); 
+  } catch (err) { 
+    console.error("Loading error:", err); 
+    scheduleData = [];
+    renderSchedule('Gojo Satoru', document.querySelector('#scheduleTabs .nav-link'));
+  }
 }
 
 function getSlotFromSheet(masterName, dayIdx, time) { 
@@ -165,8 +170,8 @@ if (name)    msg += `Name: ${name}\n`;
 if (master)  msg += `Barber: ${master}\n`; 
 if (date)    msg += `Date: ${dateFormatted}\n`; 
 if (time)    msg += `Time: ${time}\n`; 
-if (service) msg ​​+= `Service: ${service}\n`; 
-if (comment) msg ​​+= `Comment: ${comment}\n`; 
+if (service) msg += `Service: ${service}\n`; 
+if (comment) msg += `Comment: ${comment}\n`;  
 
 msg += `━━━━━━━━━━━━━━━━━\n`; 
 msg += `Please confirm the appointment. Thank you!`; 
@@ -186,4 +191,31 @@ function sendWhatsApp() {
   const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 
   window.open(url, '_blank');
+}
+
+// Keep tabs and schedule cells interactive even if inline handlers are not present in HTML.
+const scheduleTabs = document.querySelectorAll('#scheduleTabs .nav-link');
+scheduleTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    const masterName = tab.dataset.master || tab.textContent.trim();
+    renderSchedule(masterName, tab);
+  });
+});
+
+const scheduleContainer = document.getElementById('scheduleContainer');
+if (scheduleContainer) {
+  scheduleContainer.addEventListener('click', event => {
+    const cell = event.target.closest('.slot-free');
+    if (!cell) return;
+
+    const row = cell.parentElement;
+    const time = row.querySelector('.slot-time')?.textContent.trim() || '';
+    const table = row.closest('table');
+    const columnIndex = Array.from(row.children).indexOf(cell);
+    const dayName = table?.querySelectorAll('thead th')[columnIndex]?.textContent.trim() || '';
+    const activeTab = document.querySelector('#scheduleTabs .nav-link.active');
+    const masterName = activeTab?.dataset.master || activeTab?.textContent.trim() || 'Gojo Satoru';
+
+    if (time) openBooking(masterName, time);
+  });
 }
